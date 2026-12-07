@@ -1,7 +1,7 @@
 ---
 name: remoet
 description: Job search and career discovery through your agent. Search the open tech job board directly, or star the companies that match your stack for an ongoing feed of their roles, all by talking. Backed by company-level tech stack data derived from the roles each company is hiring for now.
-version: 1.5.3
+version: 1.5.4
 author: Remoet
 license: MIT-0
 platforms: [macos, linux, windows]
@@ -51,7 +51,7 @@ Remoet is free, the whole product, no plans to upgrade to. 50 active stars, real
 
 Remoet is a hosted MCP server. This skill teaches the agent to use it; you wire the server into your harness once with the steps below.
 
-**No key needed to start.** Connected with no credentials at all, the server answers `search_jobs`, `search_listings` and `get_listing`, so the agent can search the public tech job board, find companies by stack and read companies right away. Everything else (profile, stars, roles on file, the feed) needs a free account, which you can add later. Keyless calls run on tighter limits: at most 20 results a page, 10 pages deep, per-minute and per-day ceilings per client, and a shared per-minute ceiling across all keyless callers, so at a busy moment the server can ask you to retry after a few seconds. A free account lifts all of that. The skill is harness-agnostic (it follows the agentskills.io standard), so pick the section that matches the agent you are running.
+**No key needed to start.** Connected with no credentials at all, the server answers `search_jobs`, `search_listings` and `get_listing`, so the agent can search the public tech job board, find companies by stack and read companies right away. Everything else (profile, stars, roles on file, the feed) needs a free account, which you can add later. Keyless calls run on tighter limits: at most 20 results a page and 10 pages deep (`search_jobs` and `search_listings`), per-minute and per-day ceilings per client, and a shared per-minute ceiling across all keyless callers. A refusal names the limit it hit and says when to retry. A free account lifts all of that. The skill is harness-agnostic (it follows the agentskills.io standard), so pick the section that matches the agent you are running.
 
 ### 1. Get an API key (optional, for account tools)
 
@@ -160,11 +160,13 @@ The platform has its own opinions. They matter, because they change how the agen
 
 **Profile.** The user's developer identity on the platform. Name, summary, work history, projects, education, links. The agent populates and maintains this through conversation. When an account is connected, call `get_profile` first in a new session. Without one, `get_profile` returns an error saying it needs an account; start from `search_jobs` instead.
 
-**Stars.** A user starring a company means they would seriously consider working there. Stars are the platform's noise filter. The agent should only suggest starring companies whose tech stack actually overlaps with the user's profile skills. Starring is free of budget cost, capped at 50 active stars, the same limit for every account. Unstarring consumes a budget slot (25 per 30 days) to prevent unlimited cycling. A star does not unlock jobs, the catalogue is already public. What a star buys is delivery: that company's roles start landing in the user's own feed, and its full tech stack detail unlocks (`get_listing` and `search_listings` show a capped preview otherwise).
+**Stars.** A user starring a company means they would seriously consider working there. Stars are the platform's noise filter. The agent should only suggest starring companies whose tech stack actually overlaps with the user's profile skills. Starring is free of budget cost, capped at 50 active stars, the same limit for every account. Unstarring consumes a budget slot (25 per 30 days) to prevent unlimited cycling. A star does not unlock jobs, the catalogue is already public. What a star buys is delivery: that company's roles start landing in the user's own feed, and its full tech stack detail unlocks (`get_listing` and `search_listings` show a capped preview otherwise). The `star_listing` reply carries a `delivery` note saying when those roles arrive: in `get_feed` within a few hours, and what the user's roundup email is set to (it is sent only when it is on and a cadence is set).
+
+**Roundup email.** The feed's roles also reach the user by email, as a roundup. `get_account` returns it as `roundup` (`emailOn` and `cadence`); set it with `update_profile`: `roundupCadence` is `daily`, `weekly` or `monthly`, and `roundupEmail` is `true` or `false`. Turning the email off stops only the email, `get_feed` still carries the same roles. A cadence of `not scheduled` means no roundup will be sent until one is set. The roundup lists the roles that fit the user's feed filters.
 
 **Two job surfaces, do not conflate them.** `search_jobs` reads the whole public catalogue: every open role on the board at remoet.dev/jobs, across every company on Remoet, no star needed and none consumed. Use it any time to answer "what is open" for a technology, title, or company, especially before the user has starred anything. `get_feed` and `get_starred_jobs` are the user's own shortlist instead: `get_feed` is the notification layer (a chronological stream of what landed at starred companies, plus one job-of-the-day pick and the occasional platform post), `get_starred_jobs` is the query layer (filter and search across the shortlist's jobs). Both start empty for a zero-star account, that is expected, not a wall, reach for `search_jobs` instead.
 
-**Tech stack matching.** `search_listings` accepts a `techStack` array. The platform auto-normalizes (e.g. "ts" → "TypeScript", "k8s" → "Kubernetes"). Sort by stars (popularity), job count (activity), or name.
+**Tech stack matching.** `search_listings` accepts a `techStack` array. The platform auto-normalizes (e.g. "ts" → "TypeScript", "k8s" → "Kubernetes"). Sort by stars (popularity), job count (activity), or name. Add `location` (up to 5 places; a country matches its cities, a region such as Europe or EMEA expands to its countries) to keep companies with a live role there. With `techStack` as well, a company qualifies only through a role that is in that place and matches the stack, so a company with Rust in the US and a sales role in Berlin is not a Rust-in-Berlin result.
 
 **Visibility.** Controls whether partner companies on the platform can see the user as a candidate. Set it with `update_profile` (optional `visibility` field). `STARRED` mode is the recommended setting, a two-way match where companies the user has starred can also discover the user. `NONE` is the default.
 
@@ -213,7 +215,7 @@ Twenty-four tools, grouped below. Reads that used to be separate calls now fold 
 | Tool | Purpose |
 |------|---------|
 | `get_profile` | Full profile in one call: personal info, work experience, projects, education (each entry with an `id` for editing), plus the current visibility setting. Call first when an account is connected; without one it returns an account error. |
-| `update_profile` | Update profile fields and/or visibility. Only pass fields you want to change; pass `null` to clear. `visibility` accepts `NONE`, `STARRED`, `ALL`. |
+| `update_profile` | Update profile fields and/or visibility. Only pass fields you want to change; pass `null` to clear a profile field. `visibility` accepts `NONE`, `STARRED`, `ALL`. `roundupCadence` (`daily`, `weekly`, `monthly`) and `roundupEmail` (boolean) set the roundup email, neither takes `null`, and `roundupEmail: false` turns it off; `get_account` shows both. |
 | `save_work_experience` | Add or update a work experience entry (upsert: omit `id` to create, pass an `id` from `get_profile` to update) |
 | `save_project` | Add or update a portfolio project (upsert) |
 | `save_education` | Add or update an education entry (upsert) |
@@ -223,8 +225,8 @@ Twenty-four tools, grouped below. Reads that used to be separate calls now fold 
 
 | Tool | Purpose |
 |------|---------|
-| `search_listings` | Search companies: `searchQuery` (name, description, about), `techStack[]` with `techStackMatch` ("any" default, or "all" for a must-have stack), `experienceLevel[]` (companies with at least one open role at that seniority, so ["junior"] finds the entry-level-friendly ones), `sortBy` (stars, jobCount or name) and pagination. Or list the user's starred shortlist with `starred: true`, which ignores searchQuery, experienceLevel, sort and pagination and takes techStack to return a matchedTechStack per company. Auto-normalizes tech names. |
-| `get_listing` | Detailed info on a single company by slug |
+| `search_listings` | Search companies: `searchQuery` (name, description, about), `techStack[]` with `techStackMatch` ("any" default, or "all" for a must-have stack), `experienceLevel[]` (companies with at least one open role at that seniority, so ["junior"] finds the entry-level-friendly ones), `location[]` (see Key Concepts), `sortBy` (stars, jobCount or name; relevance by default when searching) and `page` / `pageSize` (max 100). Rows are compact by default (`id`, which `star_listing` takes as `listingId`, name, slug, url, open role count, places, top stack); `detail: true` adds role levels, hiring and salary stats and the short description. With `location`, each row's `matchingRoles` counts the company's roles in those places that also match `techStack`. Or list the user's starred shortlist with `starred: true`, which ignores searchQuery, experienceLevel, sort and pagination and takes techStack to return a matchedTechStack per company. Auto-normalizes tech names. |
+| `get_listing` | Detailed info on a single company by `slug`: description, perks, hiring stats (how often it opens roles and how long they stay listed) and salary bands from stated salaries. Pass `checkTechStack` with the user's technologies to check them against the company's full stack, matches come back in `matchedTechStack`. |
 
 ### Public jobs
 
@@ -232,7 +234,7 @@ The open catalogue, no star required. Covers only the roles Remoet is cleared to
 
 | Tool | Purpose |
 |------|---------|
-| `search_jobs` | Search the whole public job catalogue at remoet.dev/jobs: every open role across every company on Remoet, no star needed and none consumed. Filters: `searchQuery` (title, summary and stack), `techStack[]` with `techStackMatch` ("any" default, or "all" to require every technology on the same role), `companySlug`, `location[]` (a country also matches its cities), `remotePolicy[]`, `experienceLevel[]`, `salaryMin` (excludes roles with no published salary), `sortBy` ("newest" default or "salary") and `sortOrder`. Two traps: commas inside `searchQuery` mean AND, so "react, typescript" requires both; and `techStackMatch: "all"` accepts at most 20 technologies, returning NO roles above that rather than quietly trimming. Use this first to answer "what is open" for a new user or a specific technology. Each result carries the public Remoet page (`/listings/<companySlug>/jobs/<titleSlug>`), the employer's own `applyUrl`, and `companySlug`. |
+| `search_jobs` | Search the whole public job catalogue at remoet.dev/jobs: every open role across every company on Remoet, no star needed and none consumed. Filters: `searchQuery` (title, summary and stack), `techStack[]` with `techStackMatch` ("any" default, or "all" to require every technology on the same role), `companySlug`, `location[]` (a country also matches its cities), `remotePolicy[]`, `experienceLevel[]`, `salaryMin` (excludes roles with no published salary), `sortBy` ("newest" default or "salary"), `sortOrder`, `page` and `pageSize` (max 50). `location`, `remotePolicy` and `experienceLevel` take at most 5 values each. With an account, an empty result's hint names the filter that emptied it when one filter is to blame. Two traps: commas inside `searchQuery` mean AND, so "react, typescript" requires both; and `techStackMatch: "all"` accepts at most 20 distinct technologies, returning NO roles above that rather than quietly trimming. Use this first to answer "what is open" for a new user or a specific technology. Each result carries the public Remoet page (`/listings/<companySlug>/jobs/<titleSlug>`), the employer's own `applyUrl`, and `companySlug`. |
 
 ### Stars
 
@@ -240,8 +242,8 @@ Only star companies whose stack overlaps with the user's profile skills, that ov
 
 | Tool | Purpose |
 |------|---------|
-| `star_listing` | Star a company. Free of budget cost, capped at 50 active stars per account. |
-| `unstar_listing` | Remove a star. Consumes 1 unstar budget slot. |
+| `star_listing` | Star a company. Free of budget cost, capped at 50 active stars per account. The reply includes a `delivery` note: when the company's roles will arrive and what the user's roundup email is set to. |
+| `unstar_listing` | Remove a star. Consumes 1 unstar budget slot, except when the user is over the star cap, where trimming back to the limit is free. Do not mass-unstar to get under the cap unless the user asks. |
 
 Star and budget status live in `get_account`.
 
@@ -250,7 +252,7 @@ Star and budget status live in `get_account`.
 | Tool | Purpose |
 |------|---------|
 | `get_feed` | The user's feed as one chronological stream, newest first: job items from starred companies, one job-of-the-day pick, and occasional platform posts. Poll on the user's schedule to act as their notification layer; page deeper with `nextCursor`. |
-| `get_starred_jobs` | Jobs from starred companies. The main query tool. Filters: `searchQuery`, `locationQuery`, `techStack[]` with `techStackMatch` ("any" default, or "all"), `remotePolicy[]`, `experienceLevel[]`, `salaryMin`, `sortBy`, `sortOrder`. |
+| `get_starred_jobs` | Jobs from starred companies. The main query tool. Filters: `searchQuery`, `locationQuery`, `techStack[]` with `techStackMatch` ("any" default, or "all"), `remotePolicy[]`, `experienceLevel[]`, `salaryMin`, `sortBy` (`createdAt`, `remotePolicy`, `salaryEnriched.from` or `experienceLevel`), `sortOrder`, `page`, `pageSize` (max 50). |
 | `save_job` | Save a job for later with optional note |
 | `unsave_job` | Remove a saved job |
 | `get_saved_jobs` | List saved jobs |
@@ -288,7 +290,7 @@ Star and budget status live in `get_account`.
 
 | Tool | Purpose |
 |------|---------|
-| `get_account` | One status read: every budget (active stars, unstars this period, MCP and API requests today, each with a reset time), remaining limits, and any over-cap state |
+| `get_account` | One status read: every budget (active stars, unstars this period, MCP and API requests today, each with a reset time), `roundup` (`emailOn` and `cadence`, set with `update_profile`), remaining limits, and any over-cap state |
 
 ## Account Limits
 
