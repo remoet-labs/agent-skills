@@ -196,7 +196,7 @@ The killer demo. The user pastes or uploads a CV, the agent does the rest in one
 Agent flow:
 
 1. Parse the CV: extract skills, work history, projects, education
-2. Show the user what you would save to their Remoet account and ask before saving any of it. Companies can see the profile as the user's `visibility` setting allows. Save nothing until they approve, and leave out anything they want left out
+2. Show the user what you would save to their Remoet account and ask before saving any of it. Companies can see the profile as the user's `visibility` setting allows. Save nothing until they approve, and leave out anything they want left out. Saving is optional: the searches below work from the extracted stack either way
 3. `update_profile`, `save_work_experience`, `save_project`, `save_education`: save only what the user approved
 4. `search_jobs` with the extracted tech stack: surface roles that are open right now, across the whole board, before curation is even done
 5. `search_listings` with the extracted tech stack: get company candidates for the shortlist
